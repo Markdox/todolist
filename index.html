@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pro-Do List</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/4697/4697260.png">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --accent: #4f46e5;
+            --text-main: #1e293b;
+            --text-sub: #64748b;
+            --prio-high: #ef4444;
+            --prio-med: #f59e0b;
+            --prio-low: #3b82f6;
+        }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg);
+            margin: 0; padding: 15px;
+            display: flex; justify-content: center;
+        }
+        .app-container { width: 100%; max-width: 480px; }
+        .stats-card {
+            background: var(--accent); color: white;
+            border-radius: 24px; padding: 20px; margin-bottom: 20px;
+            box-shadow: 0 10px 20px rgba(79, 70, 229, 0.2);
+        }
+        .stats-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .progress-container { background: rgba(255,255,255,0.2); height: 8px; border-radius: 10px; overflow: hidden; }
+        #progress-bar { background: white; height: 100%; width: 0%; transition: width 0.4s ease; }
+        .main-card {
+            background: var(--card); border-radius: 28px; padding: 25px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05);
+        }
+        .input-box {
+            display: flex; flex-direction: column; background: #f1f5f9; 
+            border-radius: 18px; padding: 12px; margin-bottom: 25px; gap: 10px;
+        }
+        .input-row { display: flex; align-items: center; gap: 10px; }
+        input {
+            flex: 1; border: none; background: transparent; padding: 10px;
+            font-size: 16px; outline: none; color: var(--text-main);
+        }
+        .priority-selector { display: flex; gap: 8px; }
+        .prio-dot {
+            width: 30px; height: 30px; border-radius: 10px; cursor: pointer;
+            border: 2px solid transparent; transition: 0.2s;
+        }
+        .prio-dot.high { background: var(--prio-high); }
+        .prio-dot.med { background: var(--prio-med); }
+        .prio-dot.low { background: var(--prio-low); }
+        .prio-dot.active { border-color: var(--text-main); transform: scale(1.1); }
+        .add-btn {
+            background: var(--accent); color: white; border: none;
+            padding: 10px 20px; border-radius: 12px; font-weight: bold; cursor: pointer;
+        }
+        .task-list { display: flex; flex-direction: column; gap: 12px; }
+        .task-item {
+            display: flex; align-items: center; padding: 16px;
+            background: #fff; border: 1px solid #f1f5f9; border-radius: 18px;
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .prio-indicator { width: 6px; height: 25px; border-radius: 10px; margin-right: 12px; }
+        .task-content { flex: 1; color: var(--text-main); font-size: 16px; }
+        .task-item.completed { opacity: 0.5; }
+        .task-item.completed .task-content { text-decoration: line-through; }
+        .delete-btn { color: #cbd5e1; background: none; border: none; font-size: 20px; padding: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="stats-card">
+        <div class="stats-header">
+            <div>
+                <span style="opacity: 0.8; font-size: 14px;">Il tuo Progresso</span>
+                <div id="stat-text" style="font-size: 22px; font-weight: 700;">0/0 Completati</div>
+            </div>
+            <div id="perc-text" style="font-weight: 700; font-size: 18px;">0%</div>
+        </div>
+        <div class="progress-container">
+            <div id="progress-bar"></div>
+        </div>
+    </div>
+
+    <div class="main-card">
+        <div class="input-box">
+            <div class="input-row">
+                <input type="text" id="task-input" placeholder="Cosa devi fare oggi?">
+                <button class="add-btn" id="add-btn">OK</button>
+            </div>
+            <div class="priority-selector">
+                <div class="prio-dot high active" data-prio="high"></div>
+                <div class="prio-dot med" data-prio="med"></div>
+                <div class="prio-dot low" data-prio="low"></div>
+                <span id="prio-label" style="font-size: 12px; color: var(--text-sub); margin-left: 5px; align-self: center;">Alta Priorità</span>
+            </div>
+        </div>
+        <div id="task-list" class="task-list"></div>
+    </div>
+</div>
+
+<script>
+    const input = document.getElementById('task-input');
+    const addBtn = document.getElementById('add-btn');
+    const taskList = document.getElementById('task-list');
+    const dots = document.querySelectorAll('.prio-dot');
+    let selectedPrio = 'high';
+
+    dots.forEach(dot => {
+        dot.onclick = () => {
+            dots.forEach(d => d.classList.remove('active'));
+            dot.classList.add('active');
+            selectedPrio = dot.dataset.prio;
+            const labels = {high: 'Alta Priorità', med: 'Media Priorità', low: 'Bassa Priorità'};
+            document.getElementById('prio-label').innerText = labels[selectedPrio];
+        }
+    });
+
+    let tasks = JSON.parse(localStorage.getItem('proTasks')) || [];
+
+    function updateStats() {
+        const total = tasks.length;
+        const completed = tasks.filter(t => t.completed).length;
+        const perc = total === 0 ? 0 : Math.round((completed / total) * 100);
+        document.getElementById('progress-bar').style.width = perc + '%';
+        document.getElementById('stat-text').innerText = `${completed}/${total} Completati`;
+        document.getElementById('perc-text').innerText = perc + '%';
+    }
+
+    function saveAndRender() {
+        localStorage.setItem('proTasks', JSON.stringify(tasks));
+        render();
+        updateStats();
+    }
+
+    function render() {
+        taskList.innerHTML = '';
+        tasks.forEach((task, index) => {
+            const item = document.createElement('div');
+            item.className = `task-item ${task.completed ? 'completed' : ''}`;
+            const prioColor = `var(--prio-${task.prio})`;
+            item.innerHTML = `
+                <div class="prio-indicator" style="background: ${prioColor}"></div>
+                <div class="task-content" onclick="toggleTask(${index})">${task.text}</div>
+                <button class="delete-btn" onclick="deleteTask(${index})">×</button>
+            `;
+            taskList.appendChild(item);
+        });
+    }
+
+    addBtn.onclick = () => {
+        if (input.value.trim()) {
+            tasks.unshift({ text: input.value, completed: false, prio: selectedPrio });
+            input.value = '';
+            saveAndRender();
+        }
+    };
+
+    window.toggleTask = (index) => {
+        tasks[index].completed = !tasks[index].completed;
+        saveAndRender();
+    };
+
+    window.deleteTask = (index) => {
+        tasks.splice(index, 1);
+        saveAndRender();
+    };
+
+    input.onkeypress = (e) => { if(e.key === 'Enter') addBtn.click(); };
+
+    // Registrazione Service Worker
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').then(() => console.log("PWA Registrata"));
+    }
+
+    render();
+    updateStats();
+</script>
+</body>
+</html>
