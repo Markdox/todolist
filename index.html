@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Pro-Do List</title>
+    <title>ToDo List</title>
     
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/4697/4697260.png">
@@ -21,6 +21,7 @@
             --prio-high: #ef4444;
             --prio-med: #f59e0b;
             --prio-low: #3b82f6;
+            --danger: #b91c1c;
         }
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
@@ -29,6 +30,8 @@
             display: flex; justify-content: center;
         }
         .app-container { width: 100%; max-width: 480px; }
+        
+        /* Dashboard Statistiche */
         .stats-card {
             background: var(--accent); color: white;
             border-radius: 24px; padding: 20px; margin-bottom: 20px;
@@ -37,6 +40,24 @@
         .stats-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
         .progress-container { background: rgba(255,255,255,0.2); height: 8px; border-radius: 10px; overflow: hidden; }
         #progress-bar { background: white; height: 100%; width: 0%; transition: width 0.4s ease; }
+        
+        /* Gestione Liste */
+        .lists-manager {
+            background: var(--card); border-radius: 24px; padding: 20px; margin-bottom: 20px;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05);
+        }
+        .list-selector-wrapper { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+        select {
+            flex: 1; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0;
+            font-family: inherit; font-size: 16px; background: #f8fafc; color: var(--text-main); outline: none;
+        }
+        .btn-del-list { background: #fee2e2; color: var(--prio-high); border: none; padding: 12px; border-radius: 12px; cursor: pointer; font-weight: bold; }
+        
+        .create-list-box { display: flex; gap: 8px; margin-bottom: 5px; }
+        .create-list-box input { background: #f1f5f9; border-radius: 12px; padding: 10px 15px; flex: 1; border: none; font-size: 14px; outline: none; }
+        .btn-small { background: #e2e8f0; border: none; padding: 10px 15px; border-radius: 12px; font-weight: bold; cursor: pointer; font-size: 14px; }
+
+        /* Card Principale Task */
         .main-card {
             background: var(--card); border-radius: 28px; padding: 25px;
             box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05);
@@ -46,7 +67,7 @@
             border-radius: 18px; padding: 12px; margin-bottom: 25px; gap: 10px;
         }
         .input-row { display: flex; align-items: center; gap: 10px; }
-        input {
+        .task-input-field {
             flex: 1; border: none; background: transparent; padding: 10px;
             font-size: 16px; outline: none; color: var(--text-main);
         }
@@ -71,19 +92,31 @@
         }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         .prio-indicator { width: 6px; height: 25px; border-radius: 10px; margin-right: 12px; }
-        .task-content { flex: 1; color: var(--text-main); font-size: 16px; }
+        .task-content { flex: 1; color: var(--text-main); font-size: 16px; cursor: pointer; }
         .task-item.completed { opacity: 0.5; }
         .task-item.completed .task-content { text-decoration: line-through; }
         .delete-btn { color: #cbd5e1; background: none; border: none; font-size: 20px; padding: 5px; cursor: pointer; }
+        .empty-state { text-align: center; color: var(--text-sub); padding: 20px 0; font-size: 14px; }
     </style>
 </head>
 <body>
 
 <div class="app-container">
+    <div class="lists-manager">
+        <div class="create-list-box">
+            <input type="text" id="new-list-input" placeholder="Nuova lista (es. Spesa, Studio)...">
+            <button class="btn-small" id="create-list-btn">Crea</button>
+        </div>
+        <div class="list-selector-wrapper">
+            <select id="list-select"></select>
+            <button class="btn-del-list" id="delete-list-btn" title="Elimina questa lista">Elimina Lista</button>
+        </div>
+    </div>
+
     <div class="stats-card">
         <div class="stats-header">
             <div>
-                <span style="opacity: 0.8; font-size: 14px;">Il tuo Progresso</span>
+                <span id="current-list-title" style="opacity: 0.8; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Lista</span>
                 <div id="stat-text" style="font-size: 22px; font-weight: 700;">0/0 Completati</div>
             </div>
             <div id="perc-text" style="font-weight: 700; font-size: 18px;">0%</div>
@@ -96,7 +129,7 @@
     <div class="main-card">
         <div class="input-box">
             <div class="input-row">
-                <input type="text" id="task-input" placeholder="Cosa devi fare oggi?">
+                <input type="text" id="task-input" class="task-input-field" placeholder="Aggiungi un compito...">
                 <button class="add-btn" id="add-btn">OK</button>
             </div>
             <div class="priority-selector">
@@ -111,12 +144,23 @@
 </div>
 
 <script>
-    const input = document.getElementById('task-input');
+    // Elementi DOM
+    const taskInput = document.getElementById('task-input');
     const addBtn = document.getElementById('add-btn');
     const taskList = document.getElementById('task-list');
+    const newListInput = document.getElementById('new-list-input');
+    const createListBtn = document.getElementById('create-list-btn');
+    const listSelect = document.getElementById('list-select');
+    const deleteListBtn = document.getElementById('delete-list-btn');
     const dots = document.querySelectorAll('.prio-dot');
+    
     let selectedPrio = 'high';
+    let currentListName = '';
 
+    // Struttura dati globale: { "NomeLista": [ {text, completed, prio}, ... ], ... }
+    let todoData = JSON.parse(localStorage.getItem('multiProTasks')) || { "Generale": [] };
+
+    // Inizializzazione selettore priorità
     dots.forEach(dot => {
         dot.onclick = () => {
             dots.forEach(d => d.classList.remove('active'));
@@ -127,29 +171,65 @@
         }
     });
 
-    let tasks = JSON.parse(localStorage.getItem('proTasks')) || [];
+    // Salva i dati e aggiorna l'interfaccia
+    function saveData() {
+        localStorage.setItem('multiProTasks', JSON.stringify(todoData));
+        updateStats();
+        renderTasks();
+    }
 
+    // Aggiorna il menu a tendina delle liste disponibili
+    function updateListSelect() {
+        listSelect.innerHTML = '';
+        const listNames = Object.keys(todoData);
+        
+        if (listNames.length === 0) {
+            todoData["Generale"] = [];
+            listNames.push("Generale");
+        }
+
+        listNames.forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.innerText = name;
+            if (name === currentListName) opt.selected = true;
+            listSelect.appendChild(opt);
+        });
+
+        if (!currentListName || !todoData[currentListName]) {
+            currentListName = listNames[0];
+        }
+        
+        document.getElementById('current-list-title').innerText = `Lista: ${currentListName}`;
+    }
+
+    // Calcola e mostra le statistiche della lista corrente
     function updateStats() {
-        const total = tasks.length;
-        const completed = tasks.filter(t => t.completed).length;
+        const currentTasks = todoData[currentListName] || [];
+        const total = currentTasks.length;
+        const completed = currentTasks.filter(t => t.completed).length;
         const perc = total === 0 ? 0 : Math.round((completed / total) * 100);
+        
         document.getElementById('progress-bar').style.width = perc + '%';
         document.getElementById('stat-text').innerText = `${completed}/${total} Completati`;
         document.getElementById('perc-text').innerText = perc + '%';
     }
 
-    function saveAndRender() {
-        localStorage.setItem('proTasks', JSON.stringify(tasks));
-        render();
-        updateStats();
-    }
-
-    function render() {
+    // Mostra i task della lista selezionata
+    function renderTasks() {
         taskList.innerHTML = '';
-        tasks.forEach((task, index) => {
+        const currentTasks = todoData[currentListName] || [];
+
+        if (currentTasks.length === 0) {
+            taskList.innerHTML = '<div class="empty-state">Nessun task in questa lista. Aggiungine uno sopra!</div>';
+            return;
+        }
+
+        currentTasks.forEach((task, index) => {
             const item = document.createElement('div');
             item.className = `task-item ${task.completed ? 'completed' : ''}`;
             const prioColor = `var(--prio-${task.prio})`;
+            
             item.innerHTML = `
                 <div class="prio-indicator" style="background: ${prioColor}"></div>
                 <div class="task-content" onclick="toggleTask(${index})">${task.text}</div>
@@ -159,32 +239,79 @@
         });
     }
 
+    // --- AZIONI SULLE LISTE ---
+
+    // Crea nuova lista
+    createListBtn.onclick = () => {
+        const name = newListInput.value.trim();
+        if (name && !todoData[name]) {
+            todoData[name] = [];
+            currentListName = name;
+            newListInput.value = '';
+            updateListSelect();
+            saveData();
+        }
+    };
+
+    // Cambia lista visualizzata
+    listSelect.onchange = (e) => {
+        currentListName = e.target.value;
+        document.getElementById('current-list-title').innerText = `Lista: ${currentListName}`;
+        updateStats();
+        renderTasks();
+    };
+
+    // Elimina la lista corrente
+    deleteListBtn.onclick = () => {
+        const listNames = Object.keys(todoData);
+        if (listNames.length <= 1) {
+            alert("Devi mantenere almeno una lista attiva!");
+            return;
+        }
+        if (confirm(`Sei sicuro di voler eliminare l'intera lista "${currentListName}" e tutti i suoi task?`)) {
+            delete todoData[currentListName];
+            currentListName = Object.keys(todoData)[0];
+            updateListSelect();
+            saveData();
+        }
+    };
+
+    // --- AZIONI SUI TASK ---
+
     addBtn.onclick = () => {
-        if (input.value.trim()) {
-            tasks.unshift({ text: input.value, completed: false, prio: selectedPrio });
-            input.value = '';
-            saveAndRender();
+        if (taskInput.value.trim() && currentListName) {
+            todoData[currentListName].unshift({
+                text: taskInput.value.trim(),
+                completed: false,
+                prio: selectedPrio
+            });
+            taskInput.value = '';
+            saveData();
         }
     };
 
     window.toggleTask = (index) => {
-        tasks[index].completed = !tasks[index].completed;
-        saveAndRender();
+        todoData[currentListName][index].completed = !todoData[currentListName][index].completed;
+        saveData();
     };
 
     window.deleteTask = (index) => {
-        tasks.splice(index, 1);
-        saveAndRender();
+        todoData[currentListName].splice(index, 1);
+        saveData();
     };
 
-    input.onkeypress = (e) => { if(e.key === 'Enter') addBtn.click(); };
+    taskInput.onkeypress = (e) => { if(e.key === 'Enter') addBtn.click(); };
+    newListInput.onkeypress = (e) => { if(e.key === 'Enter') createListBtn.click(); };
 
-    // Registrazione Service Worker
+    // Registrazione Service Worker per PWA
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').then(() => console.log("PWA Registrata"));
     }
 
-    render();
+    // Avvio iniziale
+    currentListName = Object.keys(todoData)[0] || "Generale";
+    updateListSelect();
+    renderTasks();
     updateStats();
 </script>
 </body>
